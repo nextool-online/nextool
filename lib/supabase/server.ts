@@ -1,10 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-import { getSupabaseConfig } from "./config";
+import { getTradingSupabaseConfig } from "./config";
 
 export async function createSupabaseServerClient() {
-  const config = getSupabaseConfig();
+  const config = getTradingSupabaseConfig();
   if (!config) return null;
 
   const cookieStore = await cookies();

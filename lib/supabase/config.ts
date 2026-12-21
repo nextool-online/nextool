@@ -54,6 +54,19 @@ export function resolveSupabaseConfig(
   }
 }
 
+export function resolveTradingSupabaseConfig(
+  env: Record<string, string | undefined>,
+): SupabasePublicConfig | null {
+  return resolveSupabaseConfig({
+    TRADING_SUPABASE_URL: env.TRADING_SUPABASE_URL,
+    TRADING_SUPABASE_PUBLISHABLE_KEY: env.TRADING_SUPABASE_PUBLISHABLE_KEY,
+  });
+}
+
+export function getTradingSupabaseConfig(): SupabasePublicConfig | null {
+  return resolveTradingSupabaseConfig(process.env);
+}
+
 export function getSupabaseConfig(): SupabasePublicConfig | null {
   return resolveSupabaseConfig(process.env);
 }

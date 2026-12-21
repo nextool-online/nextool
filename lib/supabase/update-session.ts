@@ -1,10 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getSupabaseConfig } from "./config";
+import { getTradingSupabaseConfig } from "./config";
 
 export async function refreshSupabaseSession(request: NextRequest) {
-  const config = getSupabaseConfig();
+  const config = getTradingSupabaseConfig();
   if (!config) return null;
 
   let response = NextResponse.next({ request });

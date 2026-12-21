@@ -5,6 +5,9 @@ const configModule = await import(new URL("../../lib/supabase/config.ts", import
 const resolveSupabaseConfig = configModule.resolveSupabaseConfig as (
   env: Record<string, string | undefined>,
 ) => { url: string; key: string } | null;
+const resolveTradingSupabaseConfig = configModule.resolveTradingSupabaseConfig as (
+  env: Record<string, string | undefined>,
+) => { url: string; key: string } | null;
 
 const base = { SUPABASE_URL: "https://project.supabase.co" };
 
@@ -54,4 +57,14 @@ test("rejects malformed or non-HTTP Supabase URLs", () => {
   assert.equal(resolveSupabaseConfig({ SUPABASE_URL: "ftp://project.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" }), null);
   assert.equal(resolveSupabaseConfig({ SUPABASE_URL: "http://api.example.com", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" }), null);
   assert.equal(resolveSupabaseConfig({ SUPABASE_URL: "http://localhost:54321", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" })?.url, "http://localhost:54321");
+});
+
+test("Trading routes never fall back to the shared Fit Supabase project", () => {
+  assert.equal(
+    resolveTradingSupabaseConfig({
+      SUPABASE_URL: "https://existing-fit-project.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fit",
+    }),
+    null,
+  );
 });

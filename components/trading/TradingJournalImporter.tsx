@@ -13,10 +13,15 @@ const copy = {
     eyebrow: "NEXTOOL · TRADING",
     title: "Diário de trades",
     intro: "Comece trazendo seu histórico MT4. Nesta primeira etapa, o arquivo é lido no seu navegador e não é enviado nem salvo.",
+    savedIntro: "Revise a prévia e escolha quando salvar. O HTML original ficará em armazenamento privado; os tickets normalizados serão usados no relatório.",
     privacy: "Importação local · nenhuma senha da corretora · sem envio do arquivo",
+    savedPrivacy: "HTML privado · acesso restrito à sua conta · nenhuma senha da corretora",
     choose: "Selecionar relatório detalhado MT4",
     supported: "Arquivo .htm ou .html · até 10 MB",
+    save: "Salvar HTML e gravar trades",
+    saving: "Salvando arquivo e trades…",
     localOnly: "O relatório é processado somente nesta página. Ao atualizar ou sair, a prévia é descartada.",
+    savedNote: "Nada é salvo até você clicar no botão. O arquivo fica privado e o relatório usa os tickets normalizados.",
     loading: "Lendo arquivo…",
     invalidType: "Selecione um arquivo HTML (.htm ou .html).",
     tooLarge: "O arquivo excede o limite de 10 MB.",
@@ -44,11 +49,16 @@ const copy = {
   en: {
     eyebrow: "NEXTOOL · TRADING",
     title: "Trade journal",
-    intro: "Start by importing your MT4 history. In this first step, the file is read in your browser and is not uploaded or saved.",
+    intro: "Start by importing your MT4 history. The file is read in your browser and is not uploaded or saved unless you explicitly save it.",
+    savedIntro: "Review the preview, then choose when to save. The original HTML stays in private storage; normalized tickets power the report.",
     privacy: "Local import · no broker password · file not uploaded",
+    savedPrivacy: "Private HTML · restricted to your account · no broker password",
     choose: "Select detailed MT4 statement",
     supported: ".htm or .html file · up to 10 MB",
+    save: "Save HTML and import trades",
+    saving: "Saving file and trades…",
     localOnly: "The statement is processed only on this page. Refreshing or leaving discards the preview.",
+    savedNote: "Nothing is saved until you click the button. The file stays private and the report uses normalized tickets.",
     loading: "Reading file…",
     invalidType: "Choose an HTML file (.htm or .html).",
     tooLarge: "The file is larger than the 10 MB limit.",
@@ -88,12 +98,21 @@ function totalCosts(trade: Mt4ClosedTrade) {
   return trade.commission + trade.taxes + trade.swap;
 }
 
-export default function TradingJournalImporter({ lang }: { lang: Language }) {
+export default function TradingJournalImporter({
+  lang,
+  onSave,
+}: {
+  lang: Language;
+  onSave?: (file: File, preview: Mt4StatementPreview) => Promise<string | void>;
+}) {
   const labels = copy[lang];
   const [preview, setPreview] = useState<Mt4StatementPreview | null>(null);
   const [fileName, setFileName] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [saveMessage, setSaveMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const assetResults = useMemo(() => {
     if (!preview) return [];
@@ -107,13 +126,16 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
 
   async function importFile(file?: File) {
     setError("");
+    setSaveMessage("");
     if (!file) return;
     if (!/\.html?$/i.test(file.name)) {
       setError(labels.invalidType);
+      setSelectedFile(null);
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
       setError(labels.tooLarge);
+      setSelectedFile(null);
       return;
     }
 
@@ -123,12 +145,29 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
       const parsed = parseMt4Statement(contents);
       setPreview(parsed);
       setFileName(file.name);
+      setSelectedFile(file);
     } catch (caught) {
       setPreview(null);
       setFileName("");
+      setSelectedFile(null);
       setError(caught instanceof Error ? caught.message : labels.failed);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function savePreview() {
+    if (!onSave || !selectedFile || !preview) return;
+    setError("");
+    setSaveMessage("");
+    setSaving(true);
+    try {
+      const message = await onSave(selectedFile, preview);
+      setSaveMessage(message || (lang === "pt" ? "HTML e tickets salvos." : "HTML and tickets saved."));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : labels.failed);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -136,12 +175,12 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
   const positive = preview?.trades.filter((trade) => trade.netProfit > 0).length ?? 0;
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-10 text-slate-900 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-10 text-slate-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8">
           <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">{labels.eyebrow}</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{labels.title}</h1>
-          <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">{labels.intro}</p>
+          <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">{onSave ? labels.savedIntro : labels.intro}</p>
         </header>
 
         <section className="rounded-[2rem] border border-sky-200 bg-white p-5 shadow-xl shadow-sky-900/5 sm:p-7" aria-label={labels.choose}>
@@ -149,7 +188,7 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
             <div>
               <h2 className="text-xl font-black">{labels.choose}</h2>
               <p className="mt-1 text-sm text-slate-600">{labels.supported}</p>
-              <p className="mt-2 text-xs font-semibold text-slate-500">{labels.localOnly}</p>
+              <p className="mt-2 text-xs font-semibold text-slate-500">{onSave ? labels.savedNote : labels.localOnly}</p>
             </div>
             <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-2xl bg-emerald-700 px-5 py-3 text-sm font-black text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-800">
               <span>{busy ? labels.loading : labels.choose}</span>
@@ -158,18 +197,30 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
                 className="sr-only"
                 type="file"
                 accept=".htm,.html,text/html"
-                disabled={busy}
-                onChange={(event) => void importFile(event.currentTarget.files?.[0])}
+                disabled={busy || saving}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  void importFile(file);
+                }}
               />
             </label>
           </div>
-          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">{labels.privacy}</div>
+          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">{onSave ? labels.savedPrivacy : labels.privacy}</div>
           {error && <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800" role="alert">{error}</p>}
         </section>
 
         {preview && (
           <div className="mt-8 space-y-6">
             <p className="text-xs font-semibold text-slate-500">{fileName} · {labels.timezone}</p>
+            {onSave && (
+              <section className="rounded-2xl border border-emerald-200 bg-white p-4">
+                <button type="button" disabled={saving || busy} onClick={() => void savePreview()} className="min-h-12 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-black text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
+                  {saving ? labels.saving : labels.save}
+                </button>
+                {saveMessage && <p role="status" className="mt-3 text-sm font-bold text-emerald-800">{saveMessage}</p>}
+              </section>
+            )}
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={labels.count}>
               <StatCard label={labels.count} value={preview.trades.length.toLocaleString(lang === "pt" ? "pt-BR" : "en-US")} />
               <StatCard label={labels.net} value={money(net, preview.currency, lang)} tone={net >= 0 ? "positive" : "negative"} />
@@ -196,7 +247,7 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
               <div className="border-b border-slate-100 p-5 sm:p-7">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <h2 className="text-xl font-black">{labels.tradeList}</h2>
-                  <button type="button" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => { setPreview(null); setFileName(""); setError(""); }}>
+                  <button type="button" disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60" onClick={() => { setPreview(null); setFileName(""); setSelectedFile(null); setError(""); setSaveMessage(""); }}>
                     {labels.clear}
                   </button>
                 </div>
@@ -229,7 +280,7 @@ export default function TradingJournalImporter({ lang }: { lang: Language }) {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 
