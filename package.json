@@ -7,10 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test tests/supabase/*.test.ts tests/trading-journal/*.test.ts",
     "create-tool": "node scripts/create-tool.mjs"
   },
   "dependencies": {
     "@next/third-parties": "^16.3.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
     "next": "^16.3.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"

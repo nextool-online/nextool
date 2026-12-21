@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import type { NextRequest } from "next/server";
+import { refreshSupabaseSession } from "./lib/supabase/update-session";
 
 const supportedLocales = ["en", "pt"];
 const disabledLocales = ["it", "es", "fr", "de", "ro", "pl", "nl", "tr", "ar"];
@@ -14,7 +15,7 @@ function getPreferredLocale(acceptLanguage: string) {
   );
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (
@@ -32,6 +33,19 @@ export function proxy(request: NextRequest) {
   const [, firstSegment, ...remainingSegments] = pathname.split("/");
 
   if (supportedLocales.includes(firstSegment)) {
+    const localePrefix = `/${firstSegment}`;
+    const isAuthPath =
+      pathname === `${localePrefix}/app` ||
+      pathname.startsWith(`${localePrefix}/app/`) ||
+      pathname === `${localePrefix}/login` ||
+      pathname === `${localePrefix}/signup` ||
+      pathname.startsWith(`${localePrefix}/auth/`);
+
+    if (isAuthPath) {
+      const refreshedResponse = await refreshSupabaseSession(request);
+      if (refreshedResponse) return refreshedResponse;
+    }
+
     return NextResponse.next();
   }
 
