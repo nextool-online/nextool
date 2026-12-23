@@ -17,6 +17,7 @@ export type Mt4ClosedTrade = {
   profit: number;
   netProfit: number;
   comment: string;
+  taxesAvailable?: boolean;
 };
 
 export type Mt4StatementPreview = {
@@ -118,6 +119,7 @@ export function parseMt4Statement(html: string): Mt4StatementPreview {
       exitPrice: exitPrice!,
       commission: commission!,
       taxes: taxes!,
+      taxesAvailable: true,
       swap: swap!,
       profit: profit!,
       netProfit: Math.round((commission! + taxes! + swap! + profit! + Number.EPSILON) * 100) / 100,

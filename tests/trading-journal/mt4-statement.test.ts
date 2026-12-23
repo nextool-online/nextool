@@ -37,6 +37,7 @@ test("parses signed amounts with thousands separators and keeps trading costs se
   assert.equal(trades[1].profit, -1234.56);
   assert.equal(trades[1].commission, -1.25);
   assert.equal(trades[1].taxes, 0);
+  assert.equal(trades[1].taxesAvailable, true);
   assert.equal(trades[1].swap, -0.1);
   assert.equal(trades[1].netProfit, -1235.91);
 });
