@@ -111,6 +111,7 @@ type WorkspaceCopy = {
   lots: string;
   totalVolume: string;
   averageVolume: string;
+  daysSummary: (count: number) => string;
   tradeCountShort: string;
   winsShort: string;
   winRateShort: string;
@@ -186,6 +187,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     lots: "lotes",
     totalVolume: "Volume total",
     averageVolume: "Lotes por operação (média)",
+    daysSummary: (count) => `${count} ${count === 1 ? "dia" : "dias"}`,
     tradeCountShort: "operações",
     winsShort: "ganhos",
     winRateShort: "acerto",
@@ -259,6 +261,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     lots: "lots",
     totalVolume: "Total volume",
     averageVolume: "Lots per trade (average)",
+    daysSummary: (count) => `${count} ${count === 1 ? "day" : "days"}`,
     tradeCountShort: "trades",
     winsShort: "wins",
     winRateShort: "win rate",
@@ -419,7 +422,7 @@ function HourActivityChart({ items, label, note, unparsedCount, warning, tradeLa
     <AnalyticsCard title={label} note={unparsedCount ? `${note} ${warning(unparsedCount)}` : note}>
       <div className="mt-5 grid h-44 items-end gap-1 border-b border-slate-200 px-1 sm:h-52 sm:gap-1.5" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }} role="img" aria-label={label}>
         {items.map((item) => {
-          const height = item.tradeCount ? Math.max(5, (item.tradeCount / maximum) * 100) : 0;
+          const height = item.tradeCount ? Math.max(4, (item.tradeCount / maximum) * 80) : 0;
           return <div key={item.hour} className="flex h-full flex-col items-center justify-end">
             <span className="mb-1 text-[9px] font-bold text-slate-500 sm:text-[10px]">{item.tradeCount || ""}</span>
             <span className={`w-full rounded-t-sm ${item.netProfit < 0 ? "bg-rose-500" : "bg-emerald-500"}`} style={{ height: `${height}%` }} title={`${String(item.hour).padStart(2, "0")}:00 · ${item.tradeCount} ${tradeLabel} · ${volumeLabel}: ${item.volume}`} />
@@ -469,10 +472,11 @@ function SideComparison({ items, currency, lang, labels }: {
   );
 }
 
-function VolumeByDayChart({ items, label, lotsLabel }: {
+function VolumeByDayChart({ items, label, lotsLabel, daysSummary }: {
   items: PerformanceAnalytics["volumeByDay"];
   label: string;
   lotsLabel: string;
+  daysSummary: (count: number) => string;
 }) {
   const visible = items.slice(-28);
   const maximum = Math.max(0, ...visible.map((item) => item.volume));
@@ -483,13 +487,13 @@ function VolumeByDayChart({ items, label, lotsLabel }: {
         <div className="mt-5 grid h-44 items-end gap-1 border-b border-slate-200 px-1 sm:h-52 sm:gap-1.5" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} role="img" aria-label={label}>
           {visible.map((item) => <div key={item.day} className="flex h-full flex-col items-center justify-end">
             <span className="mb-1 text-[9px] font-bold text-slate-500">{item.volume ? item.volume.toLocaleString(undefined, { maximumFractionDigits: 2 }) : ""}</span>
-            <span className="w-full rounded-t-sm bg-sky-500" style={{ height: maximum ? `${Math.max(5, (item.volume / maximum) * 100)}%` : "0%" }} title={`${item.day} · ${item.tradeCount} · ${item.volume} ${lotsLabel}`} />
+            <span className="w-full rounded-t-sm bg-sky-500" style={{ height: maximum ? `${Math.max(4, (item.volume / maximum) * 80)}%` : "0%" }} title={`${item.day} · ${item.tradeCount} · ${item.volume} ${lotsLabel}`} />
           </div>)}
         </div>
         <div className="mt-2 grid text-center text-[9px] font-bold text-slate-400" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} aria-hidden="true">
           {visible.map((item, index) => <span key={item.day}>{index % stride === 0 || index === visible.length - 1 ? item.day.slice(8) : ""}</span>)}
         </div>
-        <p className="mt-3 text-xs text-slate-500">{lotsLabel} · {visible.length} {visible.length === 1 ? "dia" : "dias"}</p>
+        <p className="mt-3 text-xs text-slate-500">{lotsLabel} · {daysSummary(visible.length)}</p>
       </> : <p className="mt-5 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">—</p>}
     </AnalyticsCard>
   );
@@ -950,6 +954,7 @@ export default function TradingJournalWorkspace({
                         items={analytics.volumeByDay}
                         label={labels.volumeByDay}
                         lotsLabel={labels.lots}
+                        daysSummary={labels.daysSummary}
                       />
                       <DailySummaryTable
                         report={report}
