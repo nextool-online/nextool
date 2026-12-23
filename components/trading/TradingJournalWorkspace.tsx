@@ -6,6 +6,7 @@ import { buildPerformanceReport, type PerformanceReport } from "@/lib/trading-jo
 import { buildPerformanceAnalytics, type PerformanceAnalytics } from "@/lib/trading-journal/performance-analytics";
 import { buildCalendarMonths } from "@/lib/trading-journal/calendar";
 import { buildPerformanceCurve } from "@/lib/trading-journal/performance-chart";
+import { loadTicketPageWithTaxAvailabilityFallback } from "@/lib/trading-journal/tax-availability-compat";
 import {
   buildMt4TicketRows,
   makeSourceFilePath,
@@ -42,7 +43,7 @@ type TicketRow = {
   exit_price: number | string;
   commission: number | string;
   taxes: number | string;
-  taxes_available: boolean;
+  taxes_available?: boolean;
   swap: number | string;
   gross_profit: number | string;
   net_profit: number | string;
@@ -142,7 +143,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     currentAccount: "Conta ativa",
     emptyAction: "Importar histórico",
     loading: "Carregando dados privados…",
-    setupError: "Não consegui carregar o diário. A migração Trading precisa estar aplicada no Supabase; o HTML não foi enviado.",
+    setupError: "Não consegui carregar o diário. Tente recarregar a página; esta falha não altera os dados que já foram salvos.",
     authError: "Sua sessão expirou. Entre novamente antes de continuar.",
     createError: "Não consegui criar a conta. Confira o nome/moeda e tente novamente.",
     reportTitle: "Relatório de performance",
@@ -154,7 +155,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     maxDrawdown: "Drawdown máximo",
     grossProfit: "Resultado bruto",
     costs: "Custos (comissão, taxas e swap)",
-    taxesWarning: "O MT4 não forneceu impostos nesta sincronização. O resultado líquido pode não incluir impostos cobrados pelo broker.",
+    taxesWarning: "O relatório não confirma se o MT4 incluiu impostos. O resultado líquido pode não incluir impostos cobrados pelo broker.",
     overviewTab: "Visão geral",
     operationsTab: "Operações",
     dailyTab: "Calendário",
@@ -216,7 +217,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     currentAccount: "Active account",
     emptyAction: "Import history",
     loading: "Loading private data…",
-    setupError: "Could not load the journal. The Trading migration must be applied in Supabase; the HTML was not uploaded.",
+    setupError: "Could not load the journal. Try refreshing; this error does not change data that has already been saved.",
     authError: "Your session expired. Sign in again before continuing.",
     createError: "Could not create the account. Check the name/currency and try again.",
     reportTitle: "Performance report",
@@ -228,7 +229,7 @@ const copy: Record<Language, WorkspaceCopy> = {
     maxDrawdown: "Maximum drawdown",
     grossProfit: "Gross result",
     costs: "Costs (commission, taxes, and swap)",
-    taxesWarning: "MT4 did not provide tax values for some synced trades. Net results may exclude taxes charged by the broker.",
+    taxesWarning: "This report does not confirm whether MT4 included taxes. Net results may not include taxes charged by the broker.",
     overviewTab: "Overview",
     operationsTab: "Trades",
     dailyTab: "Calendar",
@@ -572,21 +573,28 @@ export default function TradingJournalWorkspace({
     try {
       const allRows: TicketRow[] = [];
       const pageSize = 1000;
+      let taxAvailabilityColumnExists: boolean | null = null;
+      const ticketColumns = "source_record_id,open_time_source,close_time_source,side,volume,symbol,entry_price,stop_loss,take_profit,exit_price,commission,taxes,swap,gross_profit,net_profit,source_comment";
       for (let offset = 0; ; offset += pageSize) {
-      if (offset >= 100_000) throw new Error("Report exceeds the supported 100,000-ticket limit.");
-      const { data, error: ticketError } = await supabase
-        .from("trading_journal_tickets")
-        .select("source_record_id,open_time_source,close_time_source,side,volume,symbol,entry_price,stop_loss,take_profit,exit_price,commission,taxes,taxes_available,swap,gross_profit,net_profit,source_comment")
-        .eq("owner_id", ownerId)
-        .eq("account_id", accountId)
-        .order("close_time_source", { ascending: true })
-        .order("source_record_id", { ascending: true })
-        .range(offset, offset + pageSize - 1);
-      if (ticketError) throw ticketError;
-      const page = (data ?? []) as TicketRow[];
-      allRows.push(...page);
-      if (page.length < pageSize) break;
-    }
+        if (offset >= 100_000) throw new Error("Report exceeds the supported 100,000-ticket limit.");
+        const page: { rows: TicketRow[]; taxAvailabilityColumnExists: boolean } = await loadTicketPageWithTaxAvailabilityFallback<TicketRow>(
+          async (includeTaxAvailability) => {
+            const { data, error } = await supabase
+              .from("trading_journal_tickets")
+              .select(includeTaxAvailability ? `${ticketColumns},taxes_available` : ticketColumns)
+              .eq("owner_id", ownerId)
+              .eq("account_id", accountId)
+              .order("close_time_source", { ascending: true })
+              .order("source_record_id", { ascending: true })
+              .range(offset, offset + pageSize - 1);
+            return { data: data as TicketRow[] | null, error };
+          },
+          taxAvailabilityColumnExists,
+        );
+        taxAvailabilityColumnExists = page.taxAvailabilityColumnExists;
+        allRows.push(...page.rows);
+        if (page.rows.length < pageSize) break;
+      }
 
     const { data: batchData, error: batchError } = await supabase
       .from("trading_journal_import_batches")
