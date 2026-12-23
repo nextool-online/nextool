@@ -13,6 +13,9 @@ export type PerformanceReport = {
   averageWin: number | null;
   averageLoss: number | null;
   maxDrawdown: number;
+  taxesAvailable: boolean;
+  taxesUnavailableCount: number;
+  dailyPerformance: Array<{ day: string; tradeCount: number; netProfit: number; cumulativeNetProfit: number }>;
   bySymbol: Array<{ symbol: string; tradeCount: number; netProfit: number; wins: number }>;
 };
 
@@ -44,6 +47,21 @@ export function buildPerformanceReport(trades: Mt4ClosedTrade[]): PerformanceRep
     maxDrawdown = Math.max(maxDrawdown, peak - equity);
   }
 
+  const dailyTotals = new Map<string, { tradeCount: number; netProfit: number }>();
+  for (const trade of ordered) {
+    const day = trade.closeTime.trim().split(/\s+/)[0] || trade.closeTime;
+    const current = dailyTotals.get(day) || { tradeCount: 0, netProfit: 0 };
+    current.tradeCount += 1;
+    current.netProfit += trade.netProfit;
+    dailyTotals.set(day, current);
+  }
+  let cumulativeNetProfit = 0;
+  const dailyPerformance = Array.from(dailyTotals, ([day, values]) => {
+    const netProfit = roundMoney(values.netProfit);
+    cumulativeNetProfit = roundMoney(cumulativeNetProfit + netProfit);
+    return { day, tradeCount: values.tradeCount, netProfit, cumulativeNetProfit };
+  });
+
   const symbols = new Map<string, { tradeCount: number; netProfit: number; wins: number }>();
   for (const trade of ordered) {
     const symbol = trade.symbol.trim().toUpperCase();
@@ -67,6 +85,9 @@ export function buildPerformanceReport(trades: Mt4ClosedTrade[]): PerformanceRep
     averageWin,
     averageLoss,
     maxDrawdown: roundMoney(maxDrawdown),
+    taxesAvailable: ordered.every((trade) => trade.taxesAvailable !== false),
+    taxesUnavailableCount: ordered.filter((trade) => trade.taxesAvailable === false).length,
+    dailyPerformance,
     bySymbol: Array.from(symbols, ([symbol, values]) => ({
       symbol,
       tradeCount: values.tradeCount,

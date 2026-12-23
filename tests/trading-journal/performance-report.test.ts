@@ -17,6 +17,9 @@ const buildReport = reportModule.buildPerformanceReport as (trades: Mt4ClosedTra
   averageWin: number | null;
   averageLoss: number | null;
   maxDrawdown: number;
+  taxesAvailable: boolean;
+  taxesUnavailableCount: number;
+  dailyPerformance: Array<{ day: string; tradeCount: number; netProfit: number; cumulativeNetProfit: number }>;
   bySymbol: Array<{ symbol: string; tradeCount: number; netProfit: number; wins: number }>;
 };
 
@@ -64,6 +67,28 @@ test("builds net performance, profit factor, averages, and chronological drawdow
     { symbol: "EURUSD", tradeCount: 2, netProfit: 118, wins: 2 },
     { symbol: "XAUUSD", tradeCount: 1, netProfit: -51, wins: 0 },
   ]);
+});
+
+test("builds a source-ordered daily summary and cumulative net curve", () => {
+  const result = buildReport([
+    trade("3", "2026.12.17 12:00:00", "XAUUSD", -40),
+    trade("4", "2026.12.18 09:00:00", "EURUSD", 20),
+    trade("2", "2026.12.17 09:00:00", "EURUSD", -11),
+    trade("1", "2026.12.16 10:00:00", "EURUSD", 100, -2),
+  ]);
+
+  assert.deepEqual(result.dailyPerformance, [
+    { day: "2026.12.16", tradeCount: 1, netProfit: 98, cumulativeNetProfit: 98 },
+    { day: "2026.12.17", tradeCount: 2, netProfit: -51, cumulativeNetProfit: 47 },
+    { day: "2026.12.18", tradeCount: 1, netProfit: 20, cumulativeNetProfit: 67 },
+  ]);
+});
+
+test("flags reports whose MT4 source cannot provide tax values", () => {
+  const partialTrade = { ...trade("4", "2026.12.19 10:00:00", "EURUSD", 20), taxesAvailable: false };
+  const result = buildReport([partialTrade]);
+  assert.equal(result.taxesAvailable, false);
+  assert.equal(result.taxesUnavailableCount, 1);
 });
 
 test("returns a safe empty report and null ratios when no loss denominator exists", () => {

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { buildPerformanceReport, type PerformanceReport } from "../../lib/trading-journal/performance-report";
+import { buildPerformanceReport, type PerformanceReport } from "@/lib/trading-journal/performance-report";
+import { buildCalendarMonths } from "@/lib/trading-journal/calendar";
+import { buildPerformanceCurve } from "@/lib/trading-journal/performance-chart";
 import {
   buildMt4TicketRows,
   makeSourceFilePath,
@@ -39,6 +41,7 @@ type TicketRow = {
   exit_price: number | string;
   commission: number | string;
   taxes: number | string;
+  taxes_available: boolean;
   swap: number | string;
   gross_profit: number | string;
   net_profit: number | string;
@@ -56,8 +59,11 @@ type WorkspaceCopy = {
   currency: string;
   currencyPlaceholder: string;
   createAccount: string;
+  createAccountSection: string;
   creatingAccount: string;
   selectAccount: string;
+  currentAccount: string;
+  emptyAction: string;
   loading: string;
   setupError: string;
   authError: string;
@@ -71,6 +77,25 @@ type WorkspaceCopy = {
   maxDrawdown: string;
   grossProfit: string;
   costs: string;
+  taxesWarning: string;
+  overviewTab: string;
+  operationsTab: string;
+  dailyTab: string;
+  performanceChart: string;
+  historyPeriod: string;
+  closeDate: string;
+  ticketLabel: string;
+  symbolLabel: string;
+  sideLabel: string;
+  volumeLabel: string;
+  entryLabel: string;
+  exitLabel: string;
+  dailyResult: string;
+  accumulated: string;
+  showMore: string;
+  noDailyData: string;
+  clearDayFilter: string;
+  calendarHint: string;
   averageWin: string;
   averageLoss: string;
   bySymbol: string;
@@ -95,8 +120,11 @@ const copy: Record<Language, WorkspaceCopy> = {
     currency: "Moeda",
     currencyPlaceholder: "USD",
     createAccount: "Criar conta",
+    createAccountSection: "Adicionar conta de trading",
     creatingAccount: "Criando…",
-    selectAccount: "Selecione uma conta",
+    selectAccount: "Selecionar conta",
+    currentAccount: "Conta ativa",
+    emptyAction: "Importar histórico",
     loading: "Carregando dados privados…",
     setupError: "Não consegui carregar o diário. A migração Trading precisa estar aplicada no Supabase; o HTML não foi enviado.",
     authError: "Sua sessão expirou. Entre novamente antes de continuar.",
@@ -110,6 +138,25 @@ const copy: Record<Language, WorkspaceCopy> = {
     maxDrawdown: "Drawdown máximo",
     grossProfit: "Resultado bruto",
     costs: "Custos (comissão, taxas e swap)",
+    taxesWarning: "O MT4 não forneceu impostos nesta sincronização. O resultado líquido pode não incluir impostos cobrados pelo broker.",
+    overviewTab: "Visão geral",
+    operationsTab: "Operações",
+    dailyTab: "Calendário",
+    performanceChart: "Evolução acumulada",
+    historyPeriod: "Histórico completo",
+    closeDate: "Fechamento",
+    ticketLabel: "Ticket",
+    symbolLabel: "Ativo",
+    sideLabel: "Lado",
+    volumeLabel: "Volume",
+    entryLabel: "Entrada",
+    exitLabel: "Saída",
+    dailyResult: "Resultado do dia",
+    accumulated: "Acumulado",
+    showMore: "Ver mais operações",
+    noDailyData: "Ainda não há operações para mostrar.",
+    clearDayFilter: "Limpar filtro do dia",
+    calendarHint: "Selecione um dia com operações para abrir esses trades.",
     averageWin: "Ganho médio",
     averageLoss: "Perda média",
     bySymbol: "Resultado por ativo",
@@ -132,8 +179,11 @@ const copy: Record<Language, WorkspaceCopy> = {
     currency: "Currency",
     currencyPlaceholder: "USD",
     createAccount: "Create account",
+    createAccountSection: "Add a trading account",
     creatingAccount: "Creating…",
-    selectAccount: "Select an account",
+    selectAccount: "Choose account",
+    currentAccount: "Active account",
+    emptyAction: "Import history",
     loading: "Loading private data…",
     setupError: "Could not load the journal. The Trading migration must be applied in Supabase; the HTML was not uploaded.",
     authError: "Your session expired. Sign in again before continuing.",
@@ -147,6 +197,25 @@ const copy: Record<Language, WorkspaceCopy> = {
     maxDrawdown: "Maximum drawdown",
     grossProfit: "Gross result",
     costs: "Costs (commission, taxes, and swap)",
+    taxesWarning: "MT4 did not provide tax values for some synced trades. Net results may exclude taxes charged by the broker.",
+    overviewTab: "Overview",
+    operationsTab: "Trades",
+    dailyTab: "Calendar",
+    performanceChart: "Cumulative performance",
+    historyPeriod: "All history",
+    closeDate: "Closed",
+    ticketLabel: "Ticket",
+    symbolLabel: "Symbol",
+    sideLabel: "Side",
+    volumeLabel: "Volume",
+    entryLabel: "Entry",
+    exitLabel: "Exit",
+    dailyResult: "Daily result",
+    accumulated: "Cumulative",
+    showMore: "Show more trades",
+    noDailyData: "No trades to display yet.",
+    clearDayFilter: "Clear day filter",
+    calendarHint: "Select a day with trades to open those operations.",
     averageWin: "Average win",
     averageLoss: "Average loss",
     bySymbol: "Result by symbol",
@@ -180,6 +249,7 @@ function toTrade(row: TicketRow): Mt4ClosedTrade {
     exitPrice: Number(row.exit_price),
     commission: Number(row.commission),
     taxes: Number(row.taxes),
+    taxesAvailable: row.taxes_available,
     swap: Number(row.swap),
     profit: Number(row.gross_profit),
     netProfit: Number(row.net_profit),
@@ -211,13 +281,72 @@ async function sha256(file: File) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function StatCard({ label, value, tone = "neutral" }: { label: string; value: string | number; tone?: "neutral" | "positive" | "negative" }) {
-  const toneClass = tone === "positive" ? "text-emerald-700" : tone === "negative" ? "text-rose-700" : "text-slate-950";
+function StatCard({ label, value, tone = "neutral", featured = false }: { label: string; value: string | number; tone?: "neutral" | "positive" | "negative"; featured?: boolean }) {
+  const toneClass = featured
+    ? tone === "negative" ? "text-rose-100" : "text-white"
+    : tone === "positive" ? "text-emerald-700" : tone === "negative" ? "text-rose-700" : "text-slate-950";
+  const featuredCardTone = tone === "negative"
+    ? "border-rose-700 from-rose-700 to-rose-900"
+    : "border-emerald-700 from-emerald-700 to-emerald-900";
   return (
-    <div className="rounded-3xl border border-sky-200 bg-white p-5 shadow-md shadow-sky-900/5">
-      <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">{label}</p>
-      <p className={`mt-3 text-2xl font-black sm:text-3xl ${toneClass}`}>{value}</p>
+    <div className={featured
+      ? `rounded-3xl border bg-gradient-to-br ${featuredCardTone} p-5 text-white shadow-lg shadow-emerald-900/15`
+      : "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"}>
+      <p className={`text-xs font-black uppercase tracking-[0.12em] ${featured ? "text-white/75" : "text-slate-500"}`}>{label}</p>
+      <p className={`mt-3 break-words text-2xl font-black sm:text-3xl ${toneClass}`}>{value}</p>
     </div>
+  );
+}
+
+function PerformanceChart({ points, currency, lang, label }: {
+  points: PerformanceReport["dailyPerformance"];
+  currency: string | null;
+  lang: Language;
+  label: string;
+}) {
+  const width = 760;
+  const height = 250;
+  const padding = { top: 18, right: 12, bottom: 20, left: 12 };
+  const curve = buildPerformanceCurve(points);
+  const sampled = curve.points;
+  const first = sampled[0];
+  const last = sampled[sampled.length - 1];
+  const minimum = curve.minimum;
+  const maximum = curve.maximum;
+  const span = Math.max(1, maximum - minimum);
+  const x = (index: number) => padding.left + (sampled.length <= 1 ? 0 : (index / (sampled.length - 1)) * (width - padding.left - padding.right));
+  const y = (value: number) => padding.top + ((maximum - value) / span) * (height - padding.top - padding.bottom);
+  const coordinates = sampled.map((point, index) => `${x(index)},${y(point.cumulativeNetProfit)}`);
+  const baseline = y(0);
+  const isPositive = (last?.cumulativeNetProfit ?? 0) >= 0;
+  const lineColor = isPositive ? "#059669" : "#e11d48";
+  const areaPoints = sampled.length > 0 ? `${x(0)},${baseline} ${coordinates.join(" ")} ${x(sampled.length - 1)},${baseline}` : "";
+
+  return (
+    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-label={label}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-black text-slate-950">{label}</h3>
+          <p className="mt-1 text-xs font-medium text-slate-500">{first && last ? `${first.day} — ${last.day}` : "—"}</p>
+        </div>
+        <p className={`text-lg font-black ${isPositive ? "text-emerald-700" : "text-rose-700"}`}>
+          {money(last?.cumulativeNetProfit ?? 0, currency, lang)}
+        </p>
+      </div>
+      {sampled.length ? (
+        <div className="mt-4 overflow-hidden rounded-2xl bg-slate-50 px-2 py-3 sm:px-4">
+          <svg className="h-48 w-full sm:h-60" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
+            <line x1={padding.left} x2={width - padding.right} y1={y(maximum)} y2={y(maximum)} stroke="#e2e8f0" strokeDasharray="4 6" />
+            <line x1={padding.left} x2={width - padding.right} y1={baseline} y2={baseline} stroke="#cbd5e1" strokeDasharray="4 6" />
+            <line x1={padding.left} x2={width - padding.right} y1={y(minimum)} y2={y(minimum)} stroke="#e2e8f0" strokeDasharray="4 6" />
+            <polygon points={areaPoints} fill={lineColor} fillOpacity="0.08" />
+            {sampled.length > 1 ? <polyline points={coordinates.join(" ")} fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /> : null}
+            {sampled.map((point, index) => <circle key={`${point.day}-${index}`} cx={x(index)} cy={y(point.cumulativeNetProfit)} r={sampled.length > 60 ? 1.8 : 3.2} fill={lineColor}><title>{`${point.day}: ${money(point.cumulativeNetProfit, currency, lang)}`}</title></circle>)}
+          </svg>
+          <div className="flex justify-between gap-3 text-[11px] font-semibold text-slate-500"><span>{first?.day}</span><span>{last?.day}</span></div>
+        </div>
+      ) : <p className="mt-4 rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">—</p>}
+    </section>
   );
 }
 
@@ -237,6 +366,12 @@ export default function TradingJournalWorkspace({
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [report, setReport] = useState<PerformanceReport | null>(null);
+  const [closedTrades, setClosedTrades] = useState<Mt4ClosedTrade[]>([]);
+  const [activeTab, setActiveTab] = useState<"overview" | "operations" | "daily">("overview");
+  const [visibleTradeCount, setVisibleTradeCount] = useState(20);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [showAddAccount, setShowAddAccount] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
   const [batches, setBatches] = useState<ImportBatch[]>([]);
   const [accountLabel, setAccountLabel] = useState("");
   const [accountMode, setAccountMode] = useState<Account["mode"]>("unknown");
@@ -250,19 +385,22 @@ export default function TradingJournalWorkspace({
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId) ?? null;
 
   const loadReport = useCallback(async (accountId: string) => {
+    setReport(null);
+    setClosedTrades([]);
+    setBatches([]);
     if (!accountId) {
-      setReport(null);
-      setBatches([]);
+      setReportLoading(false);
       return;
     }
-
-    const allRows: TicketRow[] = [];
-    const pageSize = 1000;
-    for (let offset = 0; ; offset += pageSize) {
+    setReportLoading(true);
+    try {
+      const allRows: TicketRow[] = [];
+      const pageSize = 1000;
+      for (let offset = 0; ; offset += pageSize) {
       if (offset >= 100_000) throw new Error("Report exceeds the supported 100,000-ticket limit.");
       const { data, error: ticketError } = await supabase
         .from("trading_journal_tickets")
-        .select("source_record_id,open_time_source,close_time_source,side,volume,symbol,entry_price,stop_loss,take_profit,exit_price,commission,taxes,swap,gross_profit,net_profit,source_comment")
+        .select("source_record_id,open_time_source,close_time_source,side,volume,symbol,entry_price,stop_loss,take_profit,exit_price,commission,taxes,taxes_available,swap,gross_profit,net_profit,source_comment")
         .eq("owner_id", ownerId)
         .eq("account_id", accountId)
         .order("close_time_source", { ascending: true })
@@ -282,8 +420,14 @@ export default function TradingJournalWorkspace({
       .order("imported_at", { ascending: false })
       .limit(25);
     if (batchError) throw batchError;
-    setReport(buildPerformanceReport(allRows.map(toTrade)));
+    const trades = allRows.map(toTrade);
+    setClosedTrades(trades);
+    setVisibleTradeCount(20);
+    setReport(buildPerformanceReport(trades));
     setBatches((batchData ?? []) as ImportBatch[]);
+    } finally {
+      setReportLoading(false);
+    }
   }, [ownerId, supabase]);
 
   const loadAccounts = useCallback(async () => {
@@ -297,6 +441,7 @@ export default function TradingJournalWorkspace({
     if (accountError) throw accountError;
     const nextAccounts = (data ?? []) as Account[];
     setAccounts(nextAccounts);
+    setShowAddAccount(nextAccounts.length === 0);
     const nextSelected = nextAccounts.some((account) => account.id === selectedAccountId)
       ? selectedAccountId
       : nextAccounts[0]?.id ?? "";
@@ -347,6 +492,11 @@ export default function TradingJournalWorkspace({
       setSelectedAccountId(account.id);
       setAccountLabel("");
       setAccountCurrency("");
+      setShowAddAccount(false);
+      setActiveTab("overview");
+      setSelectedDay(null);
+      setVisibleTradeCount(20);
+      setClosedTrades([]);
       setReport(buildPerformanceReport([]));
       setBatches([]);
       setStatus("");
@@ -448,6 +598,13 @@ export default function TradingJournalWorkspace({
   }
 
   const locale = lang === "pt" ? "pt-BR" : "en-US";
+  const calendarMonths = useMemo(() => buildCalendarMonths(report?.dailyPerformance ?? []), [report]);
+  const filteredTrades = useMemo(() => {
+    const latestFirst = closedTrades.slice().reverse();
+    if (!selectedDay) return latestFirst;
+    return latestFirst.filter((trade) => trade.closeTime.trim().split(/\s+/)[0] === selectedDay);
+  }, [closedTrades, selectedDay]);
+  const visibleTrades = useMemo(() => filteredTrades.slice(0, visibleTradeCount), [filteredTrades, visibleTradeCount]);
   const reportCards = report ? [
     { label: labels.netResult, value: money(report.netProfit, selectedAccount?.currency ?? null, lang), tone: report.netProfit >= 0 ? "positive" as const : "negative" as const },
     { label: labels.trades, value: report.tradeCount.toLocaleString(locale), tone: "neutral" as const },
@@ -457,18 +614,52 @@ export default function TradingJournalWorkspace({
   ] : [];
 
   return (
-    <section className="mt-8 space-y-6" aria-label={labels.reportTitle}>
-      <section className="rounded-3xl border border-sky-200 bg-white p-5 shadow-sm sm:p-7">
-        <h2 className="text-xl font-black text-slate-950">{labels.accounts}</h2>
-        <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_1.2fr]">
-          <form onSubmit={createAccount} className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+    <section className="mt-6 space-y-5 sm:space-y-6" aria-label={labels.reportTitle}>
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">NEXTOOL · TRADING</p>
+            <h2 className="mt-2 text-xl font-black text-slate-950 sm:text-2xl">{labels.accounts}</h2>
+          </div>
+          <button type="button" aria-expanded={showAddAccount} onClick={() => setShowAddAccount((current) => !current)} className="min-h-10 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-black text-slate-800 transition hover:border-sky-400 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2">
+            <span aria-hidden="true" className="mr-2 text-sky-700">{showAddAccount ? "−" : "+"}</span>{labels.createAccountSection}
+          </button>
+        </div>
+        <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(240px,1fr)_auto] lg:items-end">
+          <label className="block text-sm font-bold text-slate-700">
+            {labels.selectAccount}
+            <select value={selectedAccountId} onChange={(event) => {
+              const nextId = event.target.value;
+              setSelectedAccountId(nextId);
+              setActiveTab("overview");
+              setSelectedDay(null);
+              setVisibleTradeCount(20);
+              setError("");
+              setStatus("");
+              void loadReport(nextId).catch(() => setError(labels.setupError));
+            }} disabled={loading || accounts.length === 0} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100">
+              <option value="">{labels.selectAccount}</option>
+              {accounts.map((account) => <option key={account.id} value={account.id}>{account.label} · {labels[account.mode]} · {account.currency ?? "—"}</option>)}
+            </select>
+          </label>
+          {selectedAccount && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
+              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">{labels.currentAccount}</span>
+              <span className="max-w-48 truncate text-sm font-black text-slate-950">{selectedAccount.label}</span>
+              <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-900">{labels[selectedAccount.mode]}</span>
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-700">{selectedAccount.currency ?? (lang === "pt" ? "Moeda não definida" : "Currency not set")}</span>
+            </div>
+          )}
+        </div>
+        {showAddAccount && (
+          <form onSubmit={createAccount} className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 sm:p-5">
             <label className="text-sm font-bold text-slate-700 sm:col-span-2">
               {labels.accountName}
-              <input value={accountLabel} onChange={(event) => setAccountLabel(event.target.value)} maxLength={100} required placeholder={labels.accountNamePlaceholder} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900" />
+              <input value={accountLabel} onChange={(event) => setAccountLabel(event.target.value)} maxLength={100} required placeholder={labels.accountNamePlaceholder} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100" />
             </label>
             <label className="text-sm font-bold text-slate-700">
               {labels.mode}
-              <select value={accountMode} onChange={(event) => setAccountMode(event.target.value as Account["mode"])} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900">
+              <select value={accountMode} onChange={(event) => setAccountMode(event.target.value as Account["mode"])} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-900 shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
                 <option value="unknown">{labels.unknown}</option>
                 <option value="demo">{labels.demo}</option>
                 <option value="live">{labels.live}</option>
@@ -476,29 +667,13 @@ export default function TradingJournalWorkspace({
             </label>
             <label className="text-sm font-bold text-slate-700">
               {labels.currency}
-              <input value={accountCurrency} onChange={(event) => setAccountCurrency(event.target.value.toUpperCase().slice(0, 3))} maxLength={3} placeholder={labels.currencyPlaceholder} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal uppercase text-slate-900" />
+              <input value={accountCurrency} onChange={(event) => setAccountCurrency(event.target.value.toUpperCase().slice(0, 3))} maxLength={3} placeholder={labels.currencyPlaceholder} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal uppercase text-slate-900 shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100" />
             </label>
-            <button type="submit" disabled={creating} className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-black text-white hover:bg-emerald-800 disabled:opacity-60 sm:col-span-2">
+            <button type="submit" disabled={creating} className="min-h-11 rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2">
               {creating ? labels.creatingAccount : labels.createAccount}
             </button>
           </form>
-          <div>
-            <label className="text-sm font-bold text-slate-700">
-              {labels.selectAccount}
-              <select value={selectedAccountId} onChange={(event) => {
-                const nextId = event.target.value;
-                setSelectedAccountId(nextId);
-                setError("");
-                setStatus("");
-                void loadReport(nextId).catch(() => setError(labels.setupError));
-              }} disabled={loading || accounts.length === 0} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-slate-900 disabled:bg-slate-100">
-                <option value="">{labels.selectAccount}</option>
-                {accounts.map((account) => <option key={account.id} value={account.id}>{account.label} · {account.mode} · {account.currency ?? "—"}</option>)}
-              </select>
-            </label>
-            {selectedAccount && <p className="mt-3 text-sm text-slate-600">{selectedAccount.label} · {selectedAccount.mode} · {selectedAccount.currency ?? (lang === "pt" ? "moeda ainda não definida" : "currency not set")}</p>}
-          </div>
-        </div>
+        )}
       </section>
 
       {loading ? <p className="rounded-2xl border border-sky-200 bg-white p-5 text-slate-600">{labels.loading}</p> : null}
@@ -507,28 +682,129 @@ export default function TradingJournalWorkspace({
 
       {selectedAccount && !loading && (
         <>
-          <div className="rounded-3xl border border-sky-200 bg-white p-5 shadow-sm sm:p-7">
-            <h2 className="text-2xl font-black text-slate-950">{labels.reportTitle}</h2>
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-sky-700">{selectedAccount.label}</p>
+                <h2 className="mt-2 text-2xl font-black text-slate-950">{labels.reportTitle}</h2>
+              </div>
+              <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">{labels.historyPeriod} · {labels[selectedAccount.mode]} · {selectedAccount.currency ?? "—"}</span>
+            </div>
+            {reportLoading ? <p className="mt-5 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm font-semibold text-slate-600">{labels.loading}</p> : null}
+            {report && !report.taxesAvailable ? <p role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold leading-6 text-amber-900">{labels.taxesWarning}</p> : null}
             {report && report.tradeCount > 0 ? (
               <>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                  {reportCards.map((card) => <StatCard key={card.label} label={card.label} value={card.value} tone={card.tone} />)}
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.35fr_repeat(4,minmax(0,1fr))]">
+                  {reportCards.map((card, index) => <StatCard key={card.label} label={card.label} value={card.value} tone={card.tone} featured={index === 0} />)}
                 </div>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <StatCard label={labels.grossProfit} value={money(report.grossProfit, selectedAccount.currency, lang)} tone={report.grossProfit >= 0 ? "positive" : "negative"} />
                   <StatCard label={labels.costs} value={money(report.totalCosts, selectedAccount.currency, lang)} />
                   <StatCard label={labels.averageWin} value={money(report.averageWin, selectedAccount.currency, lang)} tone="positive" />
                   <StatCard label={labels.averageLoss} value={money(report.averageLoss, selectedAccount.currency, lang)} tone="negative" />
                 </div>
-                <section className="mt-6">
-                  <h3 className="font-black text-slate-900">{labels.bySymbol}</h3>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {report.bySymbol.map((symbol) => <div key={symbol.symbol} className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><div className="flex justify-between gap-3"><span className="font-black">{symbol.symbol}</span><span className="text-sm text-slate-500">{symbol.tradeCount}</span></div><p className={`mt-2 text-xl font-black ${symbol.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(symbol.netProfit, selectedAccount.currency, lang)}</p></div>)}
+                <div className="mt-6 overflow-x-auto border-b border-slate-200">
+                  <div role="tablist" aria-label={labels.reportTitle} className="flex min-w-max gap-1">
+                    {([
+                      ["overview", labels.overviewTab],
+                      ["operations", labels.operationsTab],
+                      ["daily", labels.dailyTab],
+                    ] as const).map(([tab, title]) => (
+                      <button key={tab} type="button" role="tab" id={`trading-tab-${tab}`} aria-controls="trading-panel" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)} className={`min-h-11 border-b-2 px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${activeTab === tab ? "border-sky-600 text-sky-800" : "border-transparent text-slate-500 hover:text-slate-900"}`}>
+                        {title}
+                      </button>
+                    ))}
                   </div>
-                </section>
+                </div>
+                <div id="trading-panel" role="tabpanel" aria-labelledby={`trading-tab-${activeTab}`} className="mt-5">
+                  {activeTab === "overview" ? (
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.8fr)]">
+                      <PerformanceChart points={report.dailyPerformance} currency={selectedAccount.currency} lang={lang} label={labels.performanceChart} />
+                      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                          <h3 className="text-lg font-black text-slate-950">{labels.bySymbol}</h3>
+                          <span className="text-xs font-semibold text-slate-500">{report.bySymbol.length} {lang === "pt" ? "ativos" : "symbols"}</span>
+                        </div>
+                        <ul className="mt-4 space-y-4">
+                          {report.bySymbol.map((symbol) => {
+                            const largestResult = Math.max(1, ...report.bySymbol.map((item) => Math.abs(item.netProfit)));
+                            const barWidth = Math.max(3, (Math.abs(symbol.netProfit) / largestResult) * 100);
+                            return <li key={symbol.symbol}>
+                              <div className="flex items-center justify-between gap-3 text-sm">
+                                <span className="font-black tracking-wide text-slate-900">{symbol.symbol}<span className="ml-2 text-xs font-semibold text-slate-400">{symbol.tradeCount}</span></span>
+                                <span className={`font-black ${symbol.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(symbol.netProfit, selectedAccount.currency, lang)}</span>
+                              </div>
+                              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${symbol.netProfit >= 0 ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${barWidth}%` }} /></div>
+                            </li>;
+                          })}
+                        </ul>
+                      </section>
+                    </div>
+                  ) : null}
+                  {activeTab === "operations" ? (
+                    <section aria-label={labels.operationsTab}>
+                      {selectedDay ? <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5"><p className="text-sm font-bold text-sky-950">{labels.closeDate}: <span className="font-black">{selectedDay}</span></p><button type="button" onClick={() => { setSelectedDay(null); setVisibleTradeCount(20); }} className="min-h-9 rounded-lg px-3 text-xs font-black text-sky-800 transition hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">{labels.clearDayFilter}</button></div> : null}
+                      <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                        <table className="min-w-[860px] w-full border-collapse text-left text-sm">
+                          <thead className="bg-slate-50 text-[11px] font-black uppercase tracking-wide text-slate-500"><tr>
+                            <th scope="col" className="px-3 py-3">{labels.closeDate}</th><th scope="col" className="px-3 py-3">{labels.ticketLabel}</th><th scope="col" className="px-3 py-3">{labels.symbolLabel}</th><th scope="col" className="px-3 py-3">{labels.sideLabel}</th><th scope="col" className="px-3 py-3 text-right">{labels.volumeLabel}</th><th scope="col" className="px-3 py-3 text-right">{labels.entryLabel}</th><th scope="col" className="px-3 py-3 text-right">{labels.exitLabel}</th><th scope="col" className="px-3 py-3 text-right">{labels.netResult}</th>
+                          </tr></thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {visibleTrades.map((trade) => <tr key={trade.ticket} className="transition hover:bg-sky-50/50">
+                              <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{trade.closeTime}</td><td className="px-3 py-3 font-semibold text-slate-600">{trade.ticket}</td><td className="px-3 py-3 font-black text-slate-900">{trade.symbol}</td><td className="px-3 py-3 font-bold text-slate-700">{trade.side === "buy" ? (lang === "pt" ? "Compra" : "Buy") : (lang === "pt" ? "Venda" : "Sell")}</td><td className="px-3 py-3 text-right tabular-nums text-slate-700">{trade.volume.toLocaleString(locale, { maximumFractionDigits: 2 })}</td><td className="px-3 py-3 text-right tabular-nums text-slate-700">{trade.entryPrice.toLocaleString(locale, { maximumFractionDigits: 5 })}</td><td className="px-3 py-3 text-right tabular-nums text-slate-700">{trade.exitPrice.toLocaleString(locale, { maximumFractionDigits: 5 })}</td><td className={`whitespace-nowrap px-3 py-3 text-right font-black tabular-nums ${trade.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(trade.netProfit, selectedAccount.currency, lang)}</td>
+                            </tr>)}
+                          </tbody>
+                        </table>
+                      </div>
+                      {visibleTradeCount < filteredTrades.length ? <button type="button" onClick={() => setVisibleTradeCount((count) => count + 20)} className="mt-4 min-h-10 rounded-xl border border-slate-300 px-4 py-2 text-sm font-black text-slate-800 transition hover:border-sky-400 hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">{labels.showMore} · {Math.min(visibleTradeCount, filteredTrades.length)}/{filteredTrades.length}</button> : null}
+                    </section>
+                  ) : null}
+                  {activeTab === "daily" ? (
+                    <section aria-label={labels.dailyTab}>
+                      {calendarMonths.length ? (
+                        <div className="space-y-5">
+                          <p className="text-sm font-medium text-slate-600">{labels.calendarHint}</p>
+                          {calendarMonths.slice().reverse().map((month) => {
+                            const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(month.year, month.month - 1, 1)));
+                            const weekdays = lang === "pt" ? ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+                            return <section key={`${month.year}-${month.month}`} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
+                              <h3 className="text-lg font-black capitalize text-slate-950">{monthLabel}</h3>
+                              <div className="mt-3 grid grid-cols-7 gap-1 sm:gap-2">
+                                {weekdays.map((weekday) => <div key={weekday} className="py-1 text-center text-[10px] font-black uppercase tracking-wide text-slate-400 sm:text-xs">{weekday}</div>)}
+                                {Array.from({ length: month.firstWeekdayOffset }, (_, index) => <div key={`blank-${index}`} aria-hidden="true" />)}
+                                {month.cells.map((cell) => {
+                                  const point = cell.point;
+                                  if (!point) return <div key={cell.dateKey} aria-hidden="true" className="min-h-[70px] rounded-lg border border-transparent bg-slate-50/70 p-1.5 text-xs font-bold text-slate-300 sm:min-h-[88px] sm:p-2">{cell.day}</div>;
+                                  const resultTone = point.netProfit > 0 ? "text-emerald-800" : point.netProfit < 0 ? "text-rose-800" : "text-slate-700";
+                                  const resultBg = point.netProfit > 0 ? "border-emerald-200 bg-emerald-50 hover:bg-emerald-100" : point.netProfit < 0 ? "border-rose-200 bg-rose-50 hover:bg-rose-100" : "border-slate-200 bg-slate-50 hover:bg-slate-100";
+                                  const selectedTone = selectedDay === cell.dateKey ? "ring-2 ring-sky-500 ring-offset-1" : "";
+                                  return <button key={cell.dateKey} type="button" aria-pressed={selectedDay === cell.dateKey} aria-label={`${cell.dateKey}; ${point.tradeCount} ${labels.trades.toLowerCase()}; ${labels.dailyResult}: ${money(point.netProfit, selectedAccount.currency, lang)}`} title={labels.calendarHint} onClick={() => { setSelectedDay(cell.dateKey); setVisibleTradeCount(20); setActiveTab("operations"); }} className={`min-h-[70px] overflow-hidden rounded-lg border p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:min-h-[88px] sm:p-2 ${resultBg} ${selectedTone}`}>
+                                    <span className="block text-xs font-black text-slate-700">{cell.day}</span>
+                                    <span className={`mt-1 block truncate text-[10px] font-black sm:text-xs ${resultTone}`}>{money(point.netProfit, selectedAccount.currency, lang)}</span>
+                                    <span className="mt-1 block text-[9px] font-semibold text-slate-500 sm:text-[10px]">{point.tradeCount} {lang === "pt" ? (point.tradeCount === 1 ? "operação" : "operações") : (point.tradeCount === 1 ? "trade" : "trades")}</span>
+                                  </button>;
+                                })}
+                              </div>
+                            </section>;
+                          })}
+                        </div>
+                      ) : report.dailyPerformance.length ? <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                        <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                          <thead className="bg-slate-50 text-[11px] font-black uppercase tracking-wide text-slate-500"><tr><th scope="col" className="px-4 py-3">{labels.closeDate}</th><th scope="col" className="px-4 py-3 text-right">{labels.trades}</th><th scope="col" className="px-4 py-3 text-right">{labels.dailyResult}</th><th scope="col" className="px-4 py-3 text-right">{labels.accumulated}</th></tr></thead>
+                          <tbody className="divide-y divide-slate-100">{report.dailyPerformance.slice().reverse().map((day) => <tr key={day.day} className="hover:bg-sky-50/50"><td className="px-4 py-3 font-semibold text-slate-700">{day.day}</td><td className="px-4 py-3 text-right tabular-nums text-slate-600">{day.tradeCount}</td><td className={`px-4 py-3 text-right font-black tabular-nums ${day.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(day.netProfit, selectedAccount.currency, lang)}</td><td className={`px-4 py-3 text-right font-black tabular-nums ${day.cumulativeNetProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(day.cumulativeNetProfit, selectedAccount.currency, lang)}</td></tr>)}</tbody>
+                        </table>
+                      </div> : <p className="rounded-2xl bg-slate-50 p-6 text-sm text-slate-600">{labels.noDailyData}</p>}
+                    </section>
+                  ) : null}
+                </div>
               </>
-            ) : <p className="mt-4 text-slate-600">{labels.noTrades}</p>}
-          </div>
+            ) : report && !reportLoading ? (
+              <div className="mt-5 flex flex-col items-start gap-4 rounded-2xl border border-dashed border-sky-300 bg-sky-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="max-w-2xl text-sm leading-6 text-slate-700">{labels.noTrades}</p>
+                <a href="#trading-journal-import" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2">{labels.emptyAction}</a>
+              </div>
+            ) : null}
+          </section>
 
           {batches.length > 0 && (
             <section className="rounded-3xl border border-sky-200 bg-white p-5 shadow-sm sm:p-7">

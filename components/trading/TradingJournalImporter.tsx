@@ -45,6 +45,8 @@ const copy = {
     result: "Líquido",
     clear: "Limpar prévia",
     failed: "Não consegui reconhecer um histórico detalhado MT4 nesse arquivo.",
+    embeddedTitle: "Adicionar histórico MT4",
+    embeddedIntro: "Revise seu relatório antes de salvar os tickets e atualizar a análise da conta.",
   },
   en: {
     eyebrow: "NEXTOOL · TRADING",
@@ -82,6 +84,8 @@ const copy = {
     result: "Net",
     clear: "Clear preview",
     failed: "Could not recognize a detailed MT4 history in this file.",
+    embeddedTitle: "Add MT4 history",
+    embeddedIntro: "Review your statement before saving tickets and updating this account's analysis.",
   },
 };
 
@@ -106,6 +110,7 @@ export default function TradingJournalImporter({
   onSave?: (file: File, preview: Mt4StatementPreview) => Promise<string | void>;
 }) {
   const labels = copy[lang];
+  const embedded = Boolean(onSave);
   const [preview, setPreview] = useState<Mt4StatementPreview | null>(null);
   const [fileName, setFileName] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -175,15 +180,29 @@ export default function TradingJournalImporter({
   const positive = preview?.trades.filter((trade) => trade.netProfit > 0).length ?? 0;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-10 text-slate-900 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-8">
-          <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">{labels.eyebrow}</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{labels.title}</h1>
-          <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">{onSave ? labels.savedIntro : labels.intro}</p>
-        </header>
+    <div
+      id={embedded ? "trading-journal-import" : undefined}
+      className={embedded ? "space-y-5 text-slate-900" : "min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-10 text-slate-900 sm:px-6 lg:px-8"}
+    >
+      <div className={embedded ? "space-y-5" : "mx-auto max-w-7xl"}>
+        {embedded ? (
+          <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-sky-200 bg-gradient-to-r from-white to-sky-50 p-5 shadow-sm sm:items-center sm:p-6">
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">{labels.eyebrow}</p>
+              <h2 className="mt-2 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">{labels.embeddedTitle}</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{labels.embeddedIntro}</p>
+            </div>
+            <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-xs font-black uppercase tracking-wide text-slate-600">MT4 · HTML</span>
+          </header>
+        ) : (
+          <header className="mb-8">
+            <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">{labels.eyebrow}</p>
+            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{labels.title}</h1>
+            <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">{labels.intro}</p>
+          </header>
+        )}
 
-        <section className="rounded-[2rem] border border-sky-200 bg-white p-5 shadow-xl shadow-sky-900/5 sm:p-7" aria-label={labels.choose}>
+        <section className={embedded ? "rounded-3xl border border-sky-200 bg-white p-5 shadow-sm sm:p-6" : "rounded-[2rem] border border-sky-200 bg-white p-5 shadow-xl shadow-sky-900/5 sm:p-7"} aria-label={labels.choose}>
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-xl font-black">{labels.choose}</h2>
