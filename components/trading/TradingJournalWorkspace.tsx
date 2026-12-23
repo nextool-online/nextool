@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { buildPerformanceReport, type PerformanceReport } from "@/lib/trading-journal/performance-report";
+import { buildPerformanceAnalytics, type PerformanceAnalytics } from "@/lib/trading-journal/performance-analytics";
 import { buildCalendarMonths } from "@/lib/trading-journal/calendar";
 import { buildPerformanceCurve } from "@/lib/trading-journal/performance-chart";
 import {
@@ -96,9 +97,23 @@ type WorkspaceCopy = {
   noDailyData: string;
   clearDayFilter: string;
   calendarHint: string;
+  previousMonth: string;
+  nextMonth: string;
   averageWin: string;
   averageLoss: string;
   bySymbol: string;
+  hourActivity: string;
+  sideBreakdown: string;
+  volumeByDay: string;
+  dailySummary: string;
+  sourceHourNote: string;
+  unparsedHourWarning: (count: number) => string;
+  lots: string;
+  totalVolume: string;
+  averageVolume: string;
+  tradeCountShort: string;
+  winsShort: string;
+  winRateShort: string;
   recentFiles: string;
   downloaded: string;
   downloadError: string;
@@ -157,9 +172,23 @@ const copy: Record<Language, WorkspaceCopy> = {
     noDailyData: "Ainda não há operações para mostrar.",
     clearDayFilter: "Limpar filtro do dia",
     calendarHint: "Selecione um dia com operações para abrir esses trades.",
+    previousMonth: "Mês anterior",
+    nextMonth: "Próximo mês",
     averageWin: "Ganho médio",
     averageLoss: "Perda média",
     bySymbol: "Resultado por ativo",
+    hourActivity: "Horário de abertura",
+    sideBreakdown: "Compra × venda",
+    volumeByDay: "Volume negociado por dia",
+    dailySummary: "Resumo diário",
+    sourceHourNote: "Hora conforme exportada pelo MT4; fuso do servidor não identificado.",
+    unparsedHourWarning: (count) => `${count} operação(ões) sem horário reconhecido ficaram fora do gráfico.`,
+    lots: "lotes",
+    totalVolume: "Volume total",
+    averageVolume: "Lotes por operação (média)",
+    tradeCountShort: "operações",
+    winsShort: "ganhos",
+    winRateShort: "acerto",
     recentFiles: "Arquivos MT4 salvos (privados)",
     downloaded: "Download iniciado. O link privado expira em 60 segundos.",
     downloadError: "Não consegui gerar o download privado. Tente novamente.",
@@ -216,9 +245,23 @@ const copy: Record<Language, WorkspaceCopy> = {
     noDailyData: "No trades to display yet.",
     clearDayFilter: "Clear day filter",
     calendarHint: "Select a day with trades to open those operations.",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
     averageWin: "Average win",
     averageLoss: "Average loss",
     bySymbol: "Result by symbol",
+    hourActivity: "Open time by hour",
+    sideBreakdown: "Buy vs. sell",
+    volumeByDay: "Daily traded volume",
+    dailySummary: "Daily summary",
+    sourceHourNote: "Time as exported by MT4; server timezone not identified.",
+    unparsedHourWarning: (count) => `${count} trade(s) without a recognized time were left out of the chart.`,
+    lots: "lots",
+    totalVolume: "Total volume",
+    averageVolume: "Lots per trade (average)",
+    tradeCountShort: "trades",
+    winsShort: "wins",
+    winRateShort: "win rate",
     recentFiles: "Saved MT4 files (private)",
     downloaded: "Download started. The private link expires in 60 seconds.",
     downloadError: "Could not generate the private download. Please try again.",
@@ -350,6 +393,134 @@ function PerformanceChart({ points, currency, lang, label }: {
   );
 }
 
+function AnalyticsCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="text-base font-black text-slate-950 sm:text-lg">{title}</h3>
+        {note ? <p className="max-w-full text-xs font-medium leading-5 text-slate-500 sm:max-w-[65%] sm:text-right">{note}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function HourActivityChart({ items, label, note, unparsedCount, warning, tradeLabel, volumeLabel }: {
+  items: PerformanceAnalytics["byHour"];
+  label: string;
+  note: string;
+  unparsedCount: number;
+  warning: (count: number) => string;
+  tradeLabel: string;
+  volumeLabel: string;
+}) {
+  const maximum = Math.max(1, ...items.map((item) => item.tradeCount));
+  return (
+    <AnalyticsCard title={label} note={unparsedCount ? `${note} ${warning(unparsedCount)}` : note}>
+      <div className="mt-5 grid h-44 items-end gap-1 border-b border-slate-200 px-1 sm:h-52 sm:gap-1.5" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }} role="img" aria-label={label}>
+        {items.map((item) => {
+          const height = item.tradeCount ? Math.max(5, (item.tradeCount / maximum) * 100) : 0;
+          return <div key={item.hour} className="flex h-full flex-col items-center justify-end">
+            <span className="mb-1 text-[9px] font-bold text-slate-500 sm:text-[10px]">{item.tradeCount || ""}</span>
+            <span className={`w-full rounded-t-sm ${item.netProfit < 0 ? "bg-rose-500" : "bg-emerald-500"}`} style={{ height: `${height}%` }} title={`${String(item.hour).padStart(2, "0")}:00 · ${item.tradeCount} ${tradeLabel} · ${volumeLabel}: ${item.volume}`} />
+          </div>;
+        })}
+      </div>
+      <div className="mt-2 grid grid-cols-8 text-center text-[10px] font-bold text-slate-400" aria-hidden="true">
+        {[0, 3, 6, 9, 12, 15, 18, 21].map((hour) => <span key={hour}>{String(hour).padStart(2, "0")}</span>)}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">{tradeLabel}: {items.reduce((sum, item) => sum + item.tradeCount, 0)}</p>
+    </AnalyticsCard>
+  );
+}
+
+function SideComparison({ items, currency, lang, labels }: {
+  items: PerformanceAnalytics["bySide"];
+  currency: string | null;
+  lang: Language;
+  labels: { sideBreakdown: string; winsShort: string; winRateShort: string; lots: string; tradeCountShort: string };
+}) {
+  const maxResult = Math.max(1, ...items.map((item) => Math.abs(item.netProfit)));
+  return (
+    <AnalyticsCard title={labels.sideBreakdown}>
+      <div className="mt-4 space-y-4">
+        {items.map((item) => {
+          const isBuy = item.side === "buy";
+          const sideName = isBuy ? (lang === "pt" ? "Compra" : "Buy") : (lang === "pt" ? "Venda" : "Sell");
+          const resultTone = item.netProfit > 0 ? "text-emerald-700" : item.netProfit < 0 ? "text-rose-700" : "text-slate-700";
+          return <div key={item.side} className="rounded-2xl border border-slate-100 bg-slate-50 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={`rounded-full px-2.5 py-1 text-xs font-black ${isBuy ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900"}`}>{sideName}</span>
+              <span className={`text-sm font-black tabular-nums ${resultTone}`}>{money(item.netProfit, currency, lang)}</span>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
+              <span className={`block h-full rounded-full ${item.netProfit < 0 ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${item.netProfit ? Math.max(3, (Math.abs(item.netProfit) / maxResult) * 100) : 0}%` }} />
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] leading-4 text-slate-600">
+              <span><b className="block text-slate-900">{item.tradeCount}</b>{labels.tradeCountShort}</span>
+              <span><b className="block text-slate-900">{item.wins}</b>{labels.winsShort}</span>
+              <span><b className="block text-slate-900">{item.winRatePercent.toFixed(0)}%</b>{labels.winRateShort}</span>
+              <span className="col-span-3"><b className="text-slate-900">{item.volume.toLocaleString(lang === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 4 })}</b> {labels.lots}</span>
+            </div>
+          </div>;
+        })}
+      </div>
+    </AnalyticsCard>
+  );
+}
+
+function VolumeByDayChart({ items, label, lotsLabel }: {
+  items: PerformanceAnalytics["volumeByDay"];
+  label: string;
+  lotsLabel: string;
+}) {
+  const visible = items.slice(-28);
+  const maximum = Math.max(0, ...visible.map((item) => item.volume));
+  const stride = Math.max(1, Math.ceil(visible.length / 7));
+  return (
+    <AnalyticsCard title={label}>
+      {visible.length ? <>
+        <div className="mt-5 grid h-44 items-end gap-1 border-b border-slate-200 px-1 sm:h-52 sm:gap-1.5" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} role="img" aria-label={label}>
+          {visible.map((item) => <div key={item.day} className="flex h-full flex-col items-center justify-end">
+            <span className="mb-1 text-[9px] font-bold text-slate-500">{item.volume ? item.volume.toLocaleString(undefined, { maximumFractionDigits: 2 }) : ""}</span>
+            <span className="w-full rounded-t-sm bg-sky-500" style={{ height: maximum ? `${Math.max(5, (item.volume / maximum) * 100)}%` : "0%" }} title={`${item.day} · ${item.tradeCount} · ${item.volume} ${lotsLabel}`} />
+          </div>)}
+        </div>
+        <div className="mt-2 grid text-center text-[9px] font-bold text-slate-400" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} aria-hidden="true">
+          {visible.map((item, index) => <span key={item.day}>{index % stride === 0 || index === visible.length - 1 ? item.day.slice(8) : ""}</span>)}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">{lotsLabel} · {visible.length} {visible.length === 1 ? "dia" : "dias"}</p>
+      </> : <p className="mt-5 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">—</p>}
+    </AnalyticsCard>
+  );
+}
+
+function DailySummaryTable({ report, volumeByDay, currency, lang, labels }: {
+  report: PerformanceReport;
+  volumeByDay: PerformanceAnalytics["volumeByDay"];
+  currency: string | null;
+  lang: Language;
+  labels: { dailySummary: string; closeDate: string; tradeCountShort: string; lots: string; netResult: string };
+}) {
+  const recent = report.dailyPerformance.slice(-7).reverse();
+  const volumes = new Map(volumeByDay.map((item) => [item.day, item.volume]));
+  return (
+    <AnalyticsCard title={labels.dailySummary}>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[430px] text-left text-xs">
+          <thead className="text-[10px] font-black uppercase tracking-wide text-slate-400"><tr><th className="py-2 pr-2">{labels.closeDate}</th><th className="px-2 py-2 text-right">{labels.tradeCountShort}</th><th className="px-2 py-2 text-right">{labels.lots}</th><th className="py-2 pl-2 text-right">{labels.netResult}</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">{recent.map((item) => <tr key={item.day}>
+            <td className="whitespace-nowrap py-2 pr-2 font-semibold text-slate-700">{item.day}</td>
+            <td className="px-2 py-2 text-right tabular-nums text-slate-600">{item.tradeCount}</td>
+            <td className="px-2 py-2 text-right tabular-nums text-slate-600">{(volumes.get(item.day) ?? 0).toLocaleString(lang === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 2 })}</td>
+            <td className={`whitespace-nowrap py-2 pl-2 text-right font-black tabular-nums ${item.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(item.netProfit, currency, lang)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </AnalyticsCard>
+  );
+}
+
 export default function TradingJournalWorkspace({
   lang,
   ownerId,
@@ -370,6 +541,7 @@ export default function TradingJournalWorkspace({
   const [activeTab, setActiveTab] = useState<"overview" | "operations" | "daily">("overview");
   const [visibleTradeCount, setVisibleTradeCount] = useState(20);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [calendarPage, setCalendarPage] = useState(-1);
   const [showAddAccount, setShowAddAccount] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
   const [batches, setBatches] = useState<ImportBatch[]>([]);
@@ -495,6 +667,7 @@ export default function TradingJournalWorkspace({
       setShowAddAccount(false);
       setActiveTab("overview");
       setSelectedDay(null);
+      setCalendarPage(-1);
       setVisibleTradeCount(20);
       setClosedTrades([]);
       setReport(buildPerformanceReport([]));
@@ -599,6 +772,10 @@ export default function TradingJournalWorkspace({
 
   const locale = lang === "pt" ? "pt-BR" : "en-US";
   const calendarMonths = useMemo(() => buildCalendarMonths(report?.dailyPerformance ?? []), [report]);
+  const calendarIndex = calendarMonths.length
+    ? Math.max(0, calendarPage < 0 ? calendarMonths.length - 1 : Math.min(calendarPage, calendarMonths.length - 1))
+    : -1;
+  const analytics = useMemo(() => buildPerformanceAnalytics(closedTrades), [closedTrades]);
   const filteredTrades = useMemo(() => {
     const latestFirst = closedTrades.slice().reverse();
     if (!selectedDay) return latestFirst;
@@ -633,6 +810,7 @@ export default function TradingJournalWorkspace({
               setSelectedAccountId(nextId);
               setActiveTab("overview");
               setSelectedDay(null);
+              setCalendarPage(-1);
               setVisibleTradeCount(20);
               setError("");
               setStatus("");
@@ -703,6 +881,16 @@ export default function TradingJournalWorkspace({
                   <StatCard label={labels.averageWin} value={money(report.averageWin, selectedAccount.currency, lang)} tone="positive" />
                   <StatCard label={labels.averageLoss} value={money(report.averageLoss, selectedAccount.currency, lang)} tone="negative" />
                 </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <StatCard
+                    label={labels.totalVolume}
+                    value={`${closedTrades.reduce((sum, trade) => sum + trade.volume, 0).toLocaleString(locale, { maximumFractionDigits: 2 })} ${labels.lots}`}
+                  />
+                  <StatCard
+                    label={labels.averageVolume}
+                    value={`${(analytics.averageVolume ?? 0).toLocaleString(locale, { maximumFractionDigits: 4 })} ${labels.lots}`}
+                  />
+                </div>
                 <div className="mt-6 overflow-x-auto border-b border-slate-200">
                   <div role="tablist" aria-label={labels.reportTitle} className="flex min-w-max gap-1">
                     {([
@@ -718,6 +906,7 @@ export default function TradingJournalWorkspace({
                 </div>
                 <div id="trading-panel" role="tabpanel" aria-labelledby={`trading-tab-${activeTab}`} className="mt-5">
                   {activeTab === "overview" ? (
+                    <div className="space-y-4">
                     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.8fr)]">
                       <PerformanceChart points={report.dailyPerformance} currency={selectedAccount.currency} lang={lang} label={labels.performanceChart} />
                       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -734,12 +923,43 @@ export default function TradingJournalWorkspace({
                                 <span className="font-black tracking-wide text-slate-900">{symbol.symbol}<span className="ml-2 text-xs font-semibold text-slate-400">{symbol.tradeCount}</span></span>
                                 <span className={`font-black ${symbol.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(symbol.netProfit, selectedAccount.currency, lang)}</span>
                               </div>
+                              <p className="mt-1 text-[11px] font-medium text-slate-500">{symbol.wins}/{symbol.tradeCount} {labels.winsShort} · {symbol.tradeCount ? ((symbol.wins / symbol.tradeCount) * 100).toFixed(0) : 0}% {labels.winRateShort}</p>
                               <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${symbol.netProfit >= 0 ? "bg-emerald-500" : "bg-rose-500"}`} style={{ width: `${barWidth}%` }} /></div>
                             </li>;
                           })}
                         </ul>
                       </section>
                     </div>
+                    <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                      <HourActivityChart
+                        items={analytics.byHour}
+                        label={labels.hourActivity}
+                        note={labels.sourceHourNote}
+                        unparsedCount={analytics.unparsedOpenTimeCount}
+                        warning={labels.unparsedHourWarning}
+                        tradeLabel={labels.tradeCountShort}
+                        volumeLabel={labels.lots}
+                      />
+                      <SideComparison
+                        items={analytics.bySide}
+                        currency={selectedAccount.currency}
+                        lang={lang}
+                        labels={labels}
+                      />
+                      <VolumeByDayChart
+                        items={analytics.volumeByDay}
+                        label={labels.volumeByDay}
+                        lotsLabel={labels.lots}
+                      />
+                      <DailySummaryTable
+                        report={report}
+                        volumeByDay={analytics.volumeByDay}
+                        currency={selectedAccount.currency}
+                        lang={lang}
+                        labels={labels}
+                      />
+                    </div>
+                  </div>
                   ) : null}
                   {activeTab === "operations" ? (
                     <section aria-label={labels.operationsTab}>
@@ -764,11 +984,15 @@ export default function TradingJournalWorkspace({
                       {calendarMonths.length ? (
                         <div className="space-y-5">
                           <p className="text-sm font-medium text-slate-600">{labels.calendarHint}</p>
-                          {calendarMonths.slice().reverse().map((month) => {
+                          {calendarMonths.slice(calendarIndex, calendarIndex + 1).map((month) => {
                             const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(month.year, month.month - 1, 1)));
                             const weekdays = lang === "pt" ? ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
                             return <section key={`${month.year}-${month.month}`} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
-                              <h3 className="text-lg font-black capitalize text-slate-950">{monthLabel}</h3>
+                              <div className="flex items-center justify-between gap-3">
+                                <button type="button" aria-label={labels.previousMonth} disabled={calendarIndex <= 0} onClick={() => setCalendarPage(calendarIndex - 1)} className="min-h-10 min-w-10 rounded-xl border border-slate-200 bg-white text-lg font-black text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40">‹</button>
+                                <h3 className="text-center text-lg font-black capitalize text-slate-950">{monthLabel}</h3>
+                                <button type="button" aria-label={labels.nextMonth} disabled={calendarIndex >= calendarMonths.length - 1} onClick={() => setCalendarPage(calendarIndex + 1)} className="min-h-10 min-w-10 rounded-xl border border-slate-200 bg-white text-lg font-black text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40">›</button>
+                              </div>
                               <div className="mt-3 grid grid-cols-7 gap-1 sm:gap-2">
                                 {weekdays.map((weekday) => <div key={weekday} className="py-1 text-center text-[10px] font-black uppercase tracking-wide text-slate-400 sm:text-xs">{weekday}</div>)}
                                 {Array.from({ length: month.firstWeekdayOffset }, (_, index) => <div key={`blank-${index}`} aria-hidden="true" />)}
