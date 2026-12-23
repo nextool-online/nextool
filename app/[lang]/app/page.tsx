@@ -46,14 +46,14 @@ export default async function PrivateAppHome({ params, searchParams }: {
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-6 text-slate-900 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-7xl">
-        <header className="flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-slate-800 bg-slate-950 p-5 text-white shadow-lg shadow-slate-900/10 sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-sky-100 bg-white p-5 text-slate-900 shadow-sm sm:p-6">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-sky-300">{text.private}</p>
-            <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">{text.title}</h1>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-sky-700">{text.private}</p>
+            <h1 className="mt-2 text-xl font-semibold text-slate-950 sm:text-2xl">{text.title}</h1>
           </div>
           <form action={signOutAction}>
             <input type="hidden" name="lang" value={lang} />
-            <button type="submit" className="rounded-xl border border-white/20 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">{text.signOut}</button>
+            <button type="submit" className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{text.signOut}</button>
           </form>
         </header>
         {signOutFailed ? <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-800">{text.signOutError}</p> : null}

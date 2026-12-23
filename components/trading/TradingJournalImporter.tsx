@@ -186,30 +186,30 @@ export default function TradingJournalImporter({
     >
       <div className={embedded ? "space-y-5" : "mx-auto max-w-7xl"}>
         {embedded ? (
-          <header className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-sky-200 bg-gradient-to-r from-white to-sky-50 p-5 shadow-sm sm:items-center sm:p-6">
+          <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-sky-200 bg-gradient-to-r from-white to-sky-50 p-5 shadow-sm sm:items-center sm:p-6">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">{labels.eyebrow}</p>
-              <h2 className="mt-2 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">{labels.embeddedTitle}</h2>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">{labels.eyebrow}</p>
+              <h2 className="mt-2 text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">{labels.embeddedTitle}</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">{labels.embeddedIntro}</p>
             </div>
-            <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-xs font-black uppercase tracking-wide text-slate-600">MT4 · HTML</span>
+            <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">MT4 · HTML</span>
           </header>
         ) : (
           <header className="mb-8">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-emerald-700">{labels.eyebrow}</p>
-            <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{labels.title}</h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-700">{labels.eyebrow}</p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{labels.title}</h1>
             <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600">{labels.intro}</p>
           </header>
         )}
 
-        <section className={embedded ? "rounded-3xl border border-sky-200 bg-white p-5 shadow-sm sm:p-6" : "rounded-[2rem] border border-sky-200 bg-white p-5 shadow-xl shadow-sky-900/5 sm:p-7"} aria-label={labels.choose}>
+        <section className={embedded ? "rounded-2xl border border-sky-200 bg-white p-5 shadow-sm sm:p-6" : "rounded-2xl border border-sky-200 bg-white p-5 shadow-sm sm:p-7"} aria-label={labels.choose}>
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <div>
-              <h2 className="text-xl font-black">{labels.choose}</h2>
+              <h2 className="text-lg font-semibold">{labels.choose}</h2>
               <p className="mt-1 text-sm text-slate-600">{labels.supported}</p>
               <p className="mt-2 text-xs font-semibold text-slate-500">{onSave ? labels.savedNote : labels.localOnly}</p>
             </div>
-            <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-2xl bg-emerald-700 px-5 py-3 text-sm font-black text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-800">
+            <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-2xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-800">
               <span>{busy ? labels.loading : labels.choose}</span>
               <input
                 aria-label={labels.choose}
@@ -225,8 +225,8 @@ export default function TradingJournalImporter({
               />
             </label>
           </div>
-          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">{onSave ? labels.savedPrivacy : labels.privacy}</div>
-          {error && <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800" role="alert">{error}</p>}
+          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">{onSave ? labels.savedPrivacy : labels.privacy}</div>
+          {error && <p className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800" role="alert">{error}</p>}
         </section>
 
         {preview && (
@@ -234,10 +234,10 @@ export default function TradingJournalImporter({
             <p className="text-xs font-semibold text-slate-500">{fileName} · {labels.timezone}</p>
             {onSave && (
               <section className="rounded-2xl border border-emerald-200 bg-white p-4">
-                <button type="button" disabled={saving || busy} onClick={() => void savePreview()} className="min-h-12 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-black text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
+                <button type="button" disabled={saving || busy} onClick={() => void savePreview()} className="min-h-12 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60">
                   {saving ? labels.saving : labels.save}
                 </button>
-                {saveMessage && <p role="status" className="mt-3 text-sm font-bold text-emerald-800">{saveMessage}</p>}
+                {saveMessage && <p role="status" className="mt-3 text-sm font-medium text-emerald-800">{saveMessage}</p>}
               </section>
             )}
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label={labels.count}>
@@ -247,26 +247,26 @@ export default function TradingJournalImporter({
               <StatCard label={labels.symbols} value={assetResults.length} />
             </section>
 
-            <section className="rounded-[2rem] border border-sky-200 bg-white p-5 shadow-lg shadow-sky-900/5 sm:p-7">
-              <h2 className="text-xl font-black">{labels.byAsset}</h2>
+            <section className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm sm:p-7">
+              <h2 className="text-lg font-semibold">{labels.byAsset}</h2>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {assetResults.map((item) => (
                   <div key={item.symbol} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-black uppercase tracking-wide">{item.symbol}</span>
-                      <span className="text-xs font-bold text-slate-500">{item.count}</span>
+                      <span className="font-semibold uppercase tracking-wide">{item.symbol}</span>
+                      <span className="text-xs font-medium text-slate-500">{item.count}</span>
                     </div>
-                    <p className={`mt-3 text-2xl font-black ${item.net >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(item.net, preview.currency, lang)}</p>
+                    <p className="mt-3"><span className={`inline-flex max-w-full break-words rounded-lg px-2.5 py-1.5 text-base font-semibold tabular-nums ${item.net >= 0 ? "bg-emerald-100/80 text-emerald-800" : "bg-rose-100/80 text-rose-800"}`}>{money(item.net, preview.currency, lang)}</span></p>
                   </div>
                 ))}
               </div>
             </section>
 
-            <section className="overflow-hidden rounded-[2rem] border border-sky-200 bg-white shadow-lg shadow-sky-900/5">
+            <section className="overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 p-5 sm:p-7">
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                  <h2 className="text-xl font-black">{labels.tradeList}</h2>
-                  <button type="button" disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60" onClick={() => { setPreview(null); setFileName(""); setSelectedFile(null); setError(""); setSaveMessage(""); }}>
+                  <h2 className="text-lg font-semibold">{labels.tradeList}</h2>
+                  <button type="button" disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60" onClick={() => { setPreview(null); setFileName(""); setSelectedFile(null); setError(""); setSaveMessage(""); }}>
                     {labels.clear}
                   </button>
                 </div>
@@ -274,22 +274,22 @@ export default function TradingJournalImporter({
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1050px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-black uppercase tracking-wide text-slate-500">
+                  <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>{[labels.ticket, labels.opened, labels.closed, labels.side, labels.asset, labels.size, labels.entry, labels.exit, labels.costs, labels.result].map((label) => <th key={label} className="px-4 py-3">{label}</th>)}</tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {preview.trades.map((trade) => (
                       <tr key={trade.ticket} className="hover:bg-sky-50/60">
-                        <td className="px-4 py-3 font-mono text-xs font-bold">{trade.ticket}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-medium">{trade.ticket}</td>
                         <td className="whitespace-nowrap px-4 py-3">{trade.openTime}</td>
                         <td className="whitespace-nowrap px-4 py-3">{trade.closeTime}</td>
-                        <td className={`px-4 py-3 font-black uppercase ${trade.side === "buy" ? "text-emerald-700" : "text-rose-700"}`}>{trade.side}</td>
-                        <td className="px-4 py-3 font-bold uppercase">{trade.symbol}</td>
+                        <td className={`px-4 py-3 font-semibold uppercase ${trade.side === "buy" ? "text-emerald-700" : "text-rose-700"}`}>{trade.side}</td>
+                        <td className="px-4 py-3 font-medium uppercase">{trade.symbol}</td>
                         <td className="px-4 py-3">{trade.volume}</td>
                         <td className="px-4 py-3 font-mono">{trade.entryPrice}</td>
                         <td className="px-4 py-3 font-mono">{trade.exitPrice}</td>
                         <td className="px-4 py-3">{money(totalCosts(trade), preview.currency, lang)}</td>
-                        <td className={`px-4 py-3 font-black ${trade.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(trade.netProfit, preview.currency, lang)}</td>
+                        <td className={`px-4 py-3 font-semibold ${trade.netProfit >= 0 ? "text-emerald-700" : "text-rose-700"}`}>{money(trade.netProfit, preview.currency, lang)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -304,11 +304,11 @@ export default function TradingJournalImporter({
 }
 
 function StatCard({ label, value, tone = "neutral" }: { label: string; value: string | number; tone?: "neutral" | "positive" | "negative" }) {
-  const toneClass = tone === "positive" ? "text-emerald-700" : tone === "negative" ? "text-rose-700" : "text-slate-950";
+  const valueTone = tone === "positive" ? "bg-emerald-100/80 text-emerald-800" : tone === "negative" ? "bg-rose-100/80 text-rose-800" : "bg-slate-100 text-slate-800";
   return (
-    <div className="rounded-3xl border border-sky-200 bg-white p-5 shadow-md shadow-sky-900/5">
-      <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{label}</p>
-      <p className={`mt-3 text-2xl font-black sm:text-3xl ${toneClass}`}>{value}</p>
+    <div className="min-w-0 rounded-2xl border border-sky-100 bg-white p-3.5 shadow-sm">
+      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">{label}</p>
+      <p className="mt-2.5"><span className={`inline-flex max-w-full break-words rounded-lg px-2.5 py-1.5 text-base font-semibold leading-tight tabular-nums sm:text-lg ${valueTone}`}>{value}</span></p>
     </div>
   );
 }
